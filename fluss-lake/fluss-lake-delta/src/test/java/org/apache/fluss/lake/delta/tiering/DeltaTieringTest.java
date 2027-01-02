@@ -529,6 +529,29 @@ class DeltaTieringTest {
     }
 
     @Test
+    void testAbortContinuesAfterFailedDelete() throws Exception {
+        TablePath tablePath = TablePath.of("fluss", "abort_failed_delete");
+        TableInfo tableInfo = createTable(tablePath, false);
+        DeltaWriteResult written = writeOneRow(tablePath, tableInfo);
+        Path dataFile = Paths.get(URI.create(written.dataFiles().get(0).path()));
+        DeltaDataFile undeletable =
+                new DeltaDataFile("unknown://bucket/file", 1L, 1L, null, Collections.emptyMap());
+
+        try (LakeCommitter<DeltaWriteResult, DeltaCommittable> committer =
+                createLakeCommitter(tablePath, tableInfo)) {
+            DeltaCommittable committable =
+                    committer.toCommittable(
+                            Arrays.asList(
+                                    new DeltaWriteResult(Collections.singletonList(undeletable)),
+                                    written));
+            assertThatThrownBy(() -> committer.abort(committable))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("unknown://bucket/file");
+        }
+        assertThat(dataFile).doesNotExist();
+    }
+
+    @Test
     void testCreateFlussTableRejectsTieredTable() throws Exception {
         TablePath tablePath = TablePath.of("fluss", "create_retry");
         TableInfo tableInfo = createTable(tablePath, false);

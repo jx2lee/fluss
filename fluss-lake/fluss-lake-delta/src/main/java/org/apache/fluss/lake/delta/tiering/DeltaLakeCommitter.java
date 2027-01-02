@@ -30,6 +30,7 @@ import org.apache.fluss.lake.delta.utils.FlussDataTypeToDeltaDataType;
 import org.apache.fluss.metadata.TableInfo;
 import org.apache.fluss.shaded.jackson2.com.fasterxml.jackson.core.type.TypeReference;
 import org.apache.fluss.shaded.jackson2.com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.fluss.utils.ExceptionUtils;
 
 import io.delta.kernel.DataWriteContext;
 import io.delta.kernel.Operation;
@@ -54,6 +55,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -175,8 +177,18 @@ public class DeltaLakeCommitter implements LakeCommitter<DeltaWriteResult, Delta
 
     @Override
     public void abort(DeltaCommittable committable) throws IOException {
+        IOException failure = null;
         for (DeltaDataFile dataFile : committable.dataFiles()) {
-            engine.getFileSystemClient().delete(dataFile.path());
+            try {
+                engine.getFileSystemClient().delete(dataFile.path());
+            } catch (IOException | UncheckedIOException e) {
+                failure =
+                        ExceptionUtils.firstOrSuppressed(
+                                new IOException("Failed to delete " + dataFile.path(), e), failure);
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 
