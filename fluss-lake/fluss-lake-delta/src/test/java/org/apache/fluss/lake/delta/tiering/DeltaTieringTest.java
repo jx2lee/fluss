@@ -47,6 +47,7 @@ import org.apache.fluss.shaded.jackson2.com.fasterxml.jackson.databind.node.Arra
 import org.apache.fluss.shaded.jackson2.com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.fluss.types.DataType;
 import org.apache.fluss.types.DataTypes;
+import org.apache.fluss.utils.FileUtils;
 import org.apache.fluss.utils.PartitionUtils;
 
 import io.delta.kernel.Operation;
@@ -55,6 +56,7 @@ import io.delta.kernel.Transaction;
 import io.delta.kernel.engine.Engine;
 import io.delta.kernel.exceptions.KernelException;
 import io.delta.kernel.exceptions.MaxCommitRetryLimitReachedException;
+import io.delta.kernel.types.StructType;
 import io.delta.kernel.utils.CloseableIterable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -398,6 +400,23 @@ class DeltaTieringTest {
         assertThatThrownBy(() -> tieringFactory.validateTable(tableInfo))
                 .isInstanceOf(KernelException.class)
                 .hasMessageContaining("checkConstraints");
+    }
+
+    @Test
+    void testValidateTableRejectsTableWithoutDomainMetadata() throws Exception {
+        TablePath tablePath = TablePath.of("fluss", "validate_domain_metadata");
+        TableInfo tableInfo = createTable(tablePath, false);
+        String deltaPath = DeltaConfig.tablePath(configuration, tablePath);
+        StructType schema = TableManager.loadSnapshot(deltaPath).build(engine).getSchema();
+        // another engine drops the Delta table and creates it again with the same columns
+        FileUtils.deleteDirectory(new File(deltaPath));
+        TableManager.buildCreateTableTransaction(deltaPath, schema, "other-engine")
+                .build(engine)
+                .commit(engine, CloseableIterable.emptyIterable());
+
+        assertThatThrownBy(() -> tieringFactory.validateTable(tableInfo))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("domain metadata");
     }
 
     @ParameterizedTest

@@ -31,6 +31,7 @@ import org.apache.fluss.metadata.TableInfo;
 import io.delta.kernel.Operation;
 import io.delta.kernel.Snapshot;
 import io.delta.kernel.TableManager;
+import io.delta.kernel.Transaction;
 import io.delta.kernel.engine.Engine;
 
 import java.io.IOException;
@@ -51,9 +52,12 @@ public class DeltaLakeTieringFactory
         String tablePath = DeltaConfig.tablePath(config, tableInfo.getLakeTablePath());
         Snapshot snapshot = TableManager.loadSnapshot(tablePath).build(engine);
         // The transaction is never committed, building it fails if Kernel can't write to the table.
-        snapshot.buildUpdateTableTransaction(DeltaConfig.ENGINE_INFO, Operation.WRITE)
-                .build(engine);
+        Transaction transaction =
+                snapshot.buildUpdateTableTransaction(DeltaConfig.ENGINE_INFO, Operation.WRITE)
+                        .build(engine);
         DeltaLakeCommitter.checkTableMatchesFluss(snapshot, tableInfo);
+        // Every tiering commit sets this domain, which needs the domainMetadata table feature.
+        transaction.addDomainMetadata(DeltaConfig.FLUSS_DOMAIN, "");
     }
 
     @Override
